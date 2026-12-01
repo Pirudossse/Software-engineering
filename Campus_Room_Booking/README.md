@@ -8,12 +8,17 @@ Avec Node.js 24, depuis `Campus_Room_Booking` :
 
 ```sh
 npm ci
-npm run lint
-npm test -- --coverage
+cp .env.example .env
+```
+
+Renseigner `MONGO_URI` dans le fichier local `.env` avec l'URI Atlas de la base `campus_room_booking`. Lors de la première installation, charger les trois bâtiments de départ, puis lancer le serveur :
+
+```sh
+npm run seed:buildings
 npm run dev
 ```
 
-Le serveur écoute sur `http://localhost:43187`. La variable `PORT` permet de changer de port.
+Le serveur se connecte à MongoDB avant d'écouter sur `http://localhost:43187`. La variable `PORT` permet de changer de port. L'initialisation ajoute uniquement les noms A, B et C manquants et s'exécute à la demande.
 
 ## Buildings
 
@@ -24,7 +29,7 @@ Le serveur écoute sur `http://localhost:43187`. La variable `PORT` permet de ch
 | PUT | `/api/buildings/:id` | 200 et le bâtiment modifié |
 | DELETE | `/api/buildings/:id` | 204 sans corps de réponse |
 
-Au démarrage, le campus contient les bâtiments A (id 1), B (id 2) et C (id 3).
+Sur une base neuve, la commande d'initialisation crée les bâtiments A (id 1), B (id 2) et C (id 3).
 
 Exemple de corps JSON pour un POST ou PUT :
 
@@ -36,17 +41,27 @@ Le nom est obligatoire, doit être une chaîne non vide et est enregistré en ma
 
 PUT modifie le nom et conserve l'identifiant et le campus. PUT et DELETE renvoient 404 si le bâtiment n'existe pas. DELETE ne demande aucun corps JSON. Les validations 400 et 409 s'appliquent aussi à PUT.
 
-Les données sont conservées en mémoire : ajouts, modifications et suppressions disparaissent au redémarrage. D est seulement un exemple pour tester la création ; A, B et C sont les bâtiments initiaux.
+MongoDB conserve les ajouts, modifications et suppressions après un redémarrage. Les identifiants sont attribués par un compteur atomique et ne sont pas réutilisés après suppression.
 
 ## Organisation et intégration avec Rooms
 
 - `src/app.js` configure Express et charge automatiquement les fichiers `src/routes/*.route.js`, dont Rooms et Buildings.
 - `src/index.js` lance le serveur.
-- `src/data/buildings.js` exporte les données partagées.
-- `src/routes/buildings.route.js` traite les GET, POST, PUT et DELETE.
-- `test/buildings.test.js` vérifie lecture, création, modification, suppression, validation, doublons et identifiants inconnus.
+- `src/db/mongo.js` ouvre la connexion Mongoose.
+- `src/models/building.model.js` définit le schéma, un middleware qui normalise le nom et le filtre de requête `byCampus`.
+- `src/controllers/building.controller.js` exécute les opérations Mongoose et prépare les réponses HTTP.
+- `src/routes/buildings.route.js` associe les méthodes et chemins HTTP aux contrôleurs.
 
-Pour relier une salle à un bâtiment, l'API Rooms peut importer `buildings` depuis le module de données et vérifier son `buildingId`. Ne pas créer une seconde copie du tableau dans Rooms. Rooms utilise actuellement un champ texte `building` ; la liaison par identifiant reste à intégrer avec le groupe.
+Rooms utilise actuellement le champ texte `building`. Lors de la migration de Rooms, le modèle `Building` pourra servir à vérifier un futur `buildingId`.
+
+## Tests
+
+```sh
+npm run lint
+npm test -- --coverage
+```
+
+Le test unitaire `test/unit/buildingValidation.test.js` vérifie les noms sans connexion. `test/buildings.test.js` utilise Supertest et un serveur MongoDB temporaire isolé. Le premier lancement peut télécharger le binaire MongoDB. Les tests fonctionnent sans identifiants Atlas.
 
 ## Postman
 
