@@ -1,16 +1,33 @@
 import request from 'supertest'
-import { beforeEach, afterEach, describe, it, expect } from 'vitest'
+import mongoose from 'mongoose'
+import { MongoMemoryServer } from 'mongodb-memory-server'
+import { beforeAll, beforeEach, afterAll, describe, it, expect } from 'vitest'
 import app from '../src/app.js'
-import { buildings } from '../src/data/buildings.js'
+import { connectToDb } from '../src/db/mongo.js'
+import Building, { campusName } from '../src/models/building.model.js'
 
-const initialBuildings = structuredClone(buildings)
+const initialBuildings = ['A', 'B', 'C'].map((name, index) => ({ id: index + 1, name, campus: campusName }))
+let mongo
 
-function resetBuildings () {
-  buildings.splice(0, buildings.length, ...structuredClone(initialBuildings))
+beforeAll(async () => {
+  mongo = await MongoMemoryServer.create({ instance: { dbName: 'campus_buildings_test' } })
+  await connectToDb(mongo.getUri('campus_buildings_test'))
+}, 120000)
+
+beforeEach(async () => {
+  await Building.deleteMany({})
+  await mongoose.model('BuildingCounter').deleteMany({})
+  for (const { name } of initialBuildings) await Building.createWithId(name)
+})
+
+afterAll(async () => {
+  await mongoose.disconnect()
+  await mongo?.stop()
+})
+
+function storedBuildings () {
+  return Building.find().sort('id').select('id name campus -_id').lean()
 }
-
-beforeEach(resetBuildings)
-afterEach(resetBuildings)
 
 describe('Buildings API', () => {
   it('updates the name while preserving ID and campus', async () => {
@@ -26,32 +43,32 @@ describe('Buildings API', () => {
   it('allows keeping the same normalized name', async () => {
     const res = await request(app).put('/api/buildings/1').send({ name: ' a ' })
     expect(res.status).toBe(200)
-    expect(buildings).toEqual(initialBuildings)
+    expect(await storedBuildings()).toEqual(initialBuildings)
   })
 
   it.each([{}, { name: '' }, { name: ' ' }, { name: 12 }, { name: null }])(
     'rejects invalid update %j', async body => {
       const res = await request(app).put('/api/buildings/1').send(body)
       expect(res.status).toBe(400)
-      expect(buildings).toEqual(initialBuildings)
+      expect(await storedBuildings()).toEqual(initialBuildings)
     }
   )
 
   it('rejects an update without a body', async () => {
     expect((await request(app).put('/api/buildings/1')).status).toBe(400)
-    expect(buildings).toEqual(initialBuildings)
+    expect(await storedBuildings()).toEqual(initialBuildings)
   })
 
   it('rejects a duplicate name during update', async () => {
     const res = await request(app).put('/api/buildings/1').send({ name: ' b ' })
     expect(res.status).toBe(409)
-    expect(buildings).toEqual(initialBuildings)
+    expect(await storedBuildings()).toEqual(initialBuildings)
   })
 
   it.each(['999', 'abc', '1.5'])('returns 404 for unknown ID %s', async id => {
     expect((await request(app).put(`/api/buildings/${id}`).send({ name: 'D' })).status).toBe(404)
     expect((await request(app).delete(`/api/buildings/${id}`)).status).toBe(404)
-    expect(buildings).toEqual(initialBuildings)
+    expect(await storedBuildings()).toEqual(initialBuildings)
   })
 
   it('deletes a building and keeps creation IDs unique', async () => {
@@ -72,7 +89,7 @@ describe('Buildings API', () => {
     }
     const created = await request(app).post('/api/buildings').send({ name: 'D' })
     expect(created.status).toBe(201)
-    expect(created.body.id).toBe(1)
+    expect(created.body.id).toBe(4)
   })
 
   it('returns buildings A, B and C as JSON', async () => {
@@ -116,14 +133,14 @@ describe('Buildings API', () => {
 
       expect(res.status).toBe(400)
       expect(res.body.error).toBe('Building name is required')
-      expect(buildings).toEqual(initialBuildings)
+      expect(await storedBuildings()).toEqual(initialBuildings)
     }
   )
 
   it('rejects a request without a body', async () => {
     const res = await request(app).post('/api/buildings')
     expect(res.status).toBe(400)
-    expect(buildings).toEqual(initialBuildings)
+    expect(await storedBuildings()).toEqual(initialBuildings)
   })
 
   it.each(['A', ' a '])('rejects duplicate name %s', async name => {
@@ -131,6 +148,6 @@ describe('Buildings API', () => {
 
     expect(res.status).toBe(409)
     expect(res.body.error).toBe('Building already exists')
-    expect(buildings).toEqual(initialBuildings)
+    expect(await storedBuildings()).toEqual(initialBuildings)
   })
 })
