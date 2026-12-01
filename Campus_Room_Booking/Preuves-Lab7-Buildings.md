@@ -1,4 +1,4 @@
-# Lab 7 — Buildings du Campus du Parc
+# Lab 7 - Buildings du Campus du Parc
 
 **Ticket SCRUM-18 · Vérification du 1er décembre 2026**
 
@@ -58,9 +58,9 @@ La collection Postman a aussi été vérifiée sur un MongoDB temporaire avec **
 
 ## GitHub
 
-- [PR #42 — SCRUM-18, fusionnée](https://github.com/Pirudossse/Software-engineering/pull/42)
-- [Campus CI sur main — succès](https://github.com/Pirudossse/Software-engineering/actions/runs/46640609259)
-- [CI sur main — succès](https://github.com/Pirudossse/Software-engineering/actions/runs/46640609270)
+- [PR #42 - SCRUM-18, fusionnée](https://github.com/Pirudossse/Software-engineering/pull/42)
+- [Campus CI sur main - succès](https://github.com/Pirudossse/Software-engineering/actions/runs/46640609259)
+- [CI sur main - succès](https://github.com/Pirudossse/Software-engineering/actions/runs/46640609270)
 
 ## Refaire la démo
 
