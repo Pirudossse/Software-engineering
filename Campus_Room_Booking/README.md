@@ -15,6 +15,7 @@ Renseigner `MONGO_URI` dans le fichier local `.env` avec l'URI Atlas de la base 
 
 ```sh
 npm run seed:buildings
+npm run seed:users
 npm run dev
 ```
 
@@ -43,6 +44,29 @@ PUT modifie le nom et conserve l'identifiant et le campus. PUT et DELETE renvoie
 
 MongoDB conserve les ajouts, modifications et suppressions après un redémarrage. Les identifiants sont attribués par un compteur atomique et ne sont pas réutilisés après suppression.
 
+## Users
+
+| Méthode | Adresse | Résultat |
+| --- | --- | --- |
+| GET | `/api/users` | 200 et la liste des utilisateurs |
+| GET | `/api/users?role=teacher` | 200 et les seuls utilisateurs de ce rôle ; 400 si le rôle est inconnu |
+| GET | `/api/users/:id` | 200 et l'utilisateur, 404 s'il n'existe pas |
+| POST | `/api/users` | 201 et l'utilisateur créé |
+| PUT | `/api/users/:id` | 200 et l'utilisateur modifié |
+| DELETE | `/api/users/:id` | 204 sans corps de réponse |
+
+Sur une base neuve, `npm run seed:users` crée Alice Martin (id 1, `student`) et Bruno Leroy (id 2, `teacher`).
+
+Exemple de corps JSON pour un POST :
+
+```json
+{ "name": "Clara Dupont", "email": "clara.dupont@campus.fr", "role": "student" }
+```
+
+`name`, `email` et `role` sont obligatoires ; le rôle vaut `student`, `teacher` ou `admin`. Le nom est enregistré sans espaces aux extrémités et l'email en minuscules. Un champ absent ou invalide renvoie 400 ; un email déjà utilisé renvoie 409, même avec une casse différente. Le serveur attribue l'identifiant.
+
+PUT modifie seulement les champs envoyés et conserve l'identifiant. PUT et DELETE renvoient 404 si l'utilisateur n'existe pas ; les validations 400 et 409 s'appliquent aussi à PUT. Comme pour Buildings, les identifiants viennent d'un compteur atomique et ne sont pas réutilisés.
+
 ## Organisation et intégration avec Rooms
 
 - `src/app.js` configure Express et charge automatiquement les fichiers `src/routes/*.route.js`, dont Rooms et Buildings.
@@ -51,6 +75,10 @@ MongoDB conserve les ajouts, modifications et suppressions après un redémarrag
 - `src/models/building.model.js` définit le schéma, un middleware qui normalise le nom et le filtre de requête `byCampus`.
 - `src/controllers/building.controller.js` exécute les opérations Mongoose et prépare les réponses HTTP.
 - `src/routes/buildings.route.js` associe les méthodes et chemins HTTP aux contrôleurs.
+- `src/models/user.model.js` définit le schéma Users, un middleware qui normalise le nom et l'email et le filtre de requête `byRole`.
+- `src/controllers/user.controller.js` exécute les opérations Mongoose sur les utilisateurs et prépare les réponses HTTP.
+- `src/routes/users.route.js` associe les routes `/api/users` aux contrôleurs.
+- `src/utils/userValidation.js` contient les règles de validation des utilisateurs.
 
 Rooms utilise actuellement le champ texte `building`. Lors de la migration de Rooms, le modèle `Building` pourra servir à vérifier un futur `buildingId`.
 
@@ -61,7 +89,7 @@ npm run lint
 npm test -- --coverage
 ```
 
-Le test unitaire `test/unit/buildingValidation.test.js` vérifie les noms sans connexion. `test/buildings.test.js` utilise Supertest et un serveur MongoDB temporaire isolé. Le premier lancement peut télécharger le binaire MongoDB. Les tests fonctionnent sans identifiants Atlas.
+Le test unitaire `test/unit/buildingValidation.test.js` vérifie les noms sans connexion. `test/buildings.test.js` utilise Supertest et un serveur MongoDB temporaire isolé. Le premier lancement peut télécharger le binaire MongoDB. Les tests fonctionnent sans identifiants Atlas. De la même façon, `test/unit/userValidation.test.js` vérifie les règles des utilisateurs et `test/users.test.js` couvre les routes Users avec Supertest et un MongoDB temporaire.
 
 ## Postman
 

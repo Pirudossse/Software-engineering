@@ -1,166 +1,186 @@
 /**
- * Integration tests for CRUD /api/users (SCRUM-17).
- * Each test that changes data creates its own user, so the tests do not
- * depend on each other or on the order they run in.
+ * Integration tests for CRUD /api/users (SCRUM-17): Express route, controller,
+ * Mongoose model and a temporary MongoDB server (no Atlas credentials needed).
  */
 import request from 'supertest'
+import mongoose from 'mongoose'
+import { MongoMemoryServer } from 'mongodb-memory-server'
+import { beforeAll, beforeEach, afterAll, describe, it, expect } from 'vitest'
 import app from '../src/app.js'
-import { describe, it, expect } from 'vitest'
+import { connectToDb } from '../src/db/mongo.js'
+import User from '../src/models/user.model.js'
 
-let counter = 0
-const uniqueEmail = () => `test.user${++counter}.${Date.now()}@campus.fr`
+const alice = { id: 1, name: 'Alice Martin', email: 'alice.martin@campus.fr', role: 'student' }
+const bruno = { id: 2, name: 'Bruno Leroy', email: 'bruno.leroy@campus.fr', role: 'teacher' }
+let mongo
 
-function createUser (overrides = {}) {
-  return request(app)
-    .post('/api/users')
-    .send({ name: 'Test User', email: uniqueEmail(), role: 'student', ...overrides })
+beforeAll(async () => {
+  mongo = await MongoMemoryServer.create({ instance: { dbName: 'campus_users_test' } })
+  await connectToDb(mongo.getUri('campus_users_test'))
+}, 120000)
+
+beforeEach(async () => {
+  await User.deleteMany({})
+  await mongoose.model('UserCounter').deleteMany({})
+  for (const { name, email, role } of [alice, bruno]) await User.createWithId({ name, email, role })
+})
+
+afterAll(async () => {
+  await mongoose.disconnect()
+  await mongo?.stop()
+})
+
+function storedUsers () {
+  return User.find().sort('id').select('id name email role -_id').lean()
+}
+
+function createUser (body) {
+  return request(app).post('/api/users').send(body)
 }
 
 describe('Users API', () => {
   describe('GET', () => {
-    it('GET /api/users returns an array of users', async () => {
+    it('GET /api/users returns the users stored in MongoDB, sorted by id', async () => {
       const res = await request(app).get('/api/users')
       expect(res.status).toBe(200)
-      expect(Array.isArray(res.body)).toBe(true)
-      expect(res.body.length).toBeGreaterThan(0)
+      expect(res.headers['content-type']).toContain('application/json')
+      expect(res.body).toEqual([alice, bruno])
+    })
+
+    it('GET /api/users?role=teacher only returns teachers (query helper)', async () => {
+      const res = await request(app).get('/api/users?role=teacher')
+      expect(res.status).toBe(200)
+      expect(res.body).toEqual([bruno])
+    })
+
+    it('GET /api/users?role=superhero returns 400', async () => {
+      const res = await request(app).get('/api/users?role=superhero')
+      expect(res.status).toBe(400)
+      expect(res.body).toEqual({ error: 'Invalid role' })
     })
 
     it('GET /api/users/:id returns one user', async () => {
       const res = await request(app).get('/api/users/1')
       expect(res.status).toBe(200)
-      expect(res.body.id).toBe(1)
-      expect(res.body).toHaveProperty('email')
-      expect(res.body).toHaveProperty('role')
+      expect(res.body).toEqual(alice)
     })
 
-    it('GET /api/users/:id returns 404 for an unknown user', async () => {
-      const res = await request(app).get('/api/users/999999')
+    it.each(['999', 'abc', '1.5', '0'])('GET /api/users/%s returns 404', async id => {
+      const res = await request(app).get(`/api/users/${id}`)
       expect(res.status).toBe(404)
       expect(res.body).toEqual({ error: 'User not found' })
     })
   })
 
   describe('POST', () => {
-    it('creates a user and returns 201 with an id', async () => {
-      const email = uniqueEmail()
-      const res = await createUser({ name: '  Clara Dupont ', email, role: 'teacher' })
+    it('creates a user, stores it in MongoDB and returns it in the list', async () => {
+      const res = await createUser({ name: '  Clara Dupont ', email: 'Clara.Dupont@Campus.fr', role: 'admin', id: 99 })
       expect(res.status).toBe(201)
-      expect(res.body).toHaveProperty('id')
-      expect(res.body).toMatchObject({ name: 'Clara Dupont', email, role: 'teacher' })
+      // middleware: name trimmed, email lower-cased; the id comes from the counter
+      expect(res.body).toEqual({ id: 3, name: 'Clara Dupont', email: 'clara.dupont@campus.fr', role: 'admin' })
+      expect(await storedUsers()).toEqual([alice, bruno, res.body])
     })
 
-    it('returns 400 when a field is missing', async () => {
-      const res = await request(app).post('/api/users').send({ name: 'No email' })
+    it.each([undefined, {}, { name: 'No email' }, { name: 'X', email: 'x@campus.fr', role: '' }])(
+      'returns 400 when a field is missing (%j)', async body => {
+        const res = await createUser(body)
+        expect(res.status).toBe(400)
+        expect(res.body).toEqual({ error: 'Missing required fields' })
+        expect(await storedUsers()).toEqual([alice, bruno])
+      }
+    )
+
+    it.each([
+      [{ name: 42, email: 'x@campus.fr', role: 'student' }, 'Invalid name'],
+      [{ name: 'X', email: 'not-an-email', role: 'student' }, 'Invalid email'],
+      [{ name: 'X', email: 'x@campus.fr', role: 'superhero' }, 'Invalid role']
+    ])('returns 400 for %j', async (body, message) => {
+      const res = await createUser(body)
       expect(res.status).toBe(400)
-      expect(res.body).toEqual({ error: 'Missing required fields' })
+      expect(res.body).toEqual({ error: message })
+      expect(await storedUsers()).toEqual([alice, bruno])
     })
 
-    it('returns 400 when there is no body at all', async () => {
-      const res = await request(app).post('/api/users')
-      expect(res.status).toBe(400)
-    })
-
-    it('returns 400 for an invalid email', async () => {
-      const res = await createUser({ email: 'not-an-email' })
-      expect(res.status).toBe(400)
-      expect(res.body).toEqual({ error: 'Invalid email' })
-    })
-
-    it('returns 400 for an unknown role', async () => {
-      const res = await createUser({ role: 'superhero' })
-      expect(res.status).toBe(400)
-      expect(res.body).toEqual({ error: 'Invalid role' })
-    })
-
-    it('returns 400 for a name that is not a non-empty string', async () => {
-      const res = await createUser({ name: 42 })
-      expect(res.status).toBe(400)
-      expect(res.body).toEqual({ error: 'Invalid name' })
-    })
-
-    it('returns 409 when the email is already used, ignoring case', async () => {
-      const email = uniqueEmail()
-      expect((await createUser({ email })).status).toBe(201)
-      const res = await createUser({ email: email.toUpperCase() })
-      expect(res.status).toBe(409)
-      expect(res.body).toEqual({ error: 'Email already in use' })
-    })
-
-    it('returns 400 for a malformed JSON body (error middleware)', async () => {
+    it('returns 400 for a malformed JSON body', async () => {
       const res = await request(app)
         .post('/api/users')
         .set('Content-Type', 'application/json')
         .send('{"name": ')
       expect(res.status).toBe(400)
-      expect(typeof res.body.error).toBe('string')
+    })
+
+    it.each(['alice.martin@campus.fr', 'ALICE.Martin@Campus.FR'])('returns 409 for the existing email %s', async email => {
+      const res = await createUser({ name: 'Copy', email, role: 'student' })
+      expect(res.status).toBe(409)
+      expect(res.body).toEqual({ error: 'Email already in use' })
+      expect(await storedUsers()).toEqual([alice, bruno])
     })
   })
 
   describe('PUT', () => {
     it('updates the given fields and keeps the others and the id', async () => {
-      const created = (await createUser({ name: 'Before', role: 'student' })).body
-      const res = await request(app)
-        .put(`/api/users/${created.id}`)
-        .send({ name: 'After', role: 'admin', id: 12345 })
+      const res = await request(app).put('/api/users/1').send({ name: ' Alice M. ', role: 'admin', id: 12345 })
       expect(res.status).toBe(200)
-      expect(res.body).toEqual({ id: created.id, name: 'After', email: created.email, role: 'admin' })
+      expect(res.body).toEqual({ ...alice, name: 'Alice M.', role: 'admin' })
+      expect(await storedUsers()).toEqual([res.body, bruno])
     })
 
-    it('can change the email', async () => {
-      const created = (await createUser()).body
-      const email = uniqueEmail()
-      const res = await request(app).put(`/api/users/${created.id}`).send({ email })
+    it('changes the email (stored lower-cased)', async () => {
+      const res = await request(app).put('/api/users/1').send({ email: 'Alice.New@Campus.fr' })
       expect(res.status).toBe(200)
-      expect(res.body.email).toBe(email)
+      expect(res.body.email).toBe('alice.new@campus.fr')
     })
 
-    it('accepts re-sending the same email', async () => {
-      const created = (await createUser()).body
-      const res = await request(app).put(`/api/users/${created.id}`).send({ email: created.email })
+    it('accepts re-sending the same email in another case', async () => {
+      const res = await request(app).put('/api/users/1').send({ email: 'ALICE.MARTIN@campus.fr' })
       expect(res.status).toBe(200)
+      expect(await storedUsers()).toEqual([alice, bruno])
     })
 
-    it('returns 404 for an unknown user', async () => {
-      const res = await request(app).put('/api/users/999999').send({ name: 'Ghost' })
+    it('leaves the user unchanged when there is no body', async () => {
+      const res = await request(app).put('/api/users/2')
+      expect(res.status).toBe(200)
+      expect(res.body).toEqual(bruno)
+    })
+
+    it.each(['999', 'abc'])('returns 404 for the unknown user %s', async id => {
+      const res = await request(app).put(`/api/users/${id}`).send({ name: 'Ghost' })
       expect(res.status).toBe(404)
       expect(res.body).toEqual({ error: 'User not found' })
     })
 
-    it('returns 400 for an invalid value and does not change the user', async () => {
-      const created = (await createUser()).body
-      const res = await request(app).put(`/api/users/${created.id}`).send({ role: 'superhero' })
-      expect(res.status).toBe(400)
-      const check = await request(app).get(`/api/users/${created.id}`)
-      expect(check.body.role).toBe('student')
-    })
+    it.each([[{ role: 'superhero' }, 'Invalid role'], [{ name: '' }, 'Invalid name'], [{ email: 'nope' }, 'Invalid email']])(
+      'returns 400 for %j and does not change the user', async (body, message) => {
+        const res = await request(app).put('/api/users/1').send(body)
+        expect(res.status).toBe(400)
+        expect(res.body).toEqual({ error: message })
+        expect(await storedUsers()).toEqual([alice, bruno])
+      }
+    )
 
     it('returns 409 when the email belongs to another user', async () => {
-      const first = (await createUser()).body
-      const second = (await createUser()).body
-      const res = await request(app).put(`/api/users/${second.id}`).send({ email: first.email })
+      const res = await request(app).put('/api/users/2').send({ email: 'Alice.Martin@campus.fr' })
       expect(res.status).toBe(409)
-    })
-
-    it('leaves the user unchanged when there is no body', async () => {
-      const created = (await createUser()).body
-      const res = await request(app).put(`/api/users/${created.id}`)
-      expect(res.status).toBe(200)
-      expect(res.body).toEqual(created)
+      expect(await storedUsers()).toEqual([alice, bruno])
     })
   })
 
   describe('DELETE', () => {
-    it('deletes a user, then returns 404 when reading it', async () => {
-      const created = (await createUser()).body
-      const res = await request(app).delete(`/api/users/${created.id}`)
+    it('deletes a user from MongoDB and never reuses its id', async () => {
+      const res = await request(app).delete('/api/users/1')
       expect(res.status).toBe(204)
-      const check = await request(app).get(`/api/users/${created.id}`)
-      expect(check.status).toBe(404)
+      expect(res.text).toBe('')
+      expect(await storedUsers()).toEqual([bruno])
+      expect((await request(app).get('/api/users/1')).status).toBe(404)
+
+      const created = await createUser({ name: 'Clara', email: 'clara@campus.fr', role: 'student' })
+      expect(created.body.id).toBe(3)
     })
 
-    it('returns 404 for an unknown user', async () => {
-      const res = await request(app).delete('/api/users/999999')
+    it.each(['999', 'abc', '-1'])('returns 404 for the unknown user %s', async id => {
+      const res = await request(app).delete(`/api/users/${id}`)
       expect(res.status).toBe(404)
+      expect(await storedUsers()).toEqual([alice, bruno])
     })
   })
 })
