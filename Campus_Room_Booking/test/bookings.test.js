@@ -1,6 +1,22 @@
 import request from 'supertest'
+import mongoose from 'mongoose'
+import { MongoMemoryReplSet } from 'mongodb-memory-server'
 import app from '../src/app.js'
-import { describe, it, expect, beforeEach } from 'vitest'
+import { afterAll, beforeAll, beforeEach, describe, it, expect } from 'vitest'
+import { connectToDb } from '../src/db/mongo.js'
+import Booking from '../src/models/booking.model.js'
+
+let mongo
+
+beforeAll(async () => {
+  mongo = await MongoMemoryReplSet.create({ replSet: { count: 1 } })
+  await connectToDb(mongo.getUri('campus_bookings_test'))
+}, 120000)
+
+afterAll(async () => {
+  await mongoose.disconnect()
+  await mongo?.stop()
+})
 
 const booking = {
   userId: 1,
@@ -13,16 +29,12 @@ describe('Bookings API', () => {
   let id
 
   beforeEach(async () => {
-    const res = await request(app).get('/api/bookings')
-
-    for (const b of res.body) {
-      await request(app).delete(`/api/bookings/${b.id}`)
-    }
-
+    await Booking.deleteMany({})
     const created = await request(app)
       .post('/api/bookings')
       .send(booking)
 
+    expect(created.status).toBe(201)
     id = created.body.id
   })
 
@@ -91,6 +103,17 @@ describe('Bookings API', () => {
       .send(booking)
 
     expect(res.status).toBe(409)
+  })
+
+  it('only saves one of two concurrent requests for the same slot', async () => {
+    const candidate = { ...booking, roomId: 2 }
+    const results = await Promise.all([
+      request(app).post('/api/bookings').send(candidate),
+      request(app).post('/api/bookings').send(candidate)
+    ])
+
+    expect(results.map(res => res.status).sort()).toEqual([201, 409])
+    expect(await Booking.countDocuments({ roomId: 2 })).toBe(1)
   })
 
   it('POST accepts consecutive bookings', async () => {

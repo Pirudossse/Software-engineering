@@ -91,6 +91,14 @@ npm test -- --coverage
 
 Le test unitaire `test/unit/buildingValidation.test.js` vérifie les noms sans connexion. `test/buildings.test.js` utilise Supertest et un serveur MongoDB temporaire isolé. Le premier lancement peut télécharger le binaire MongoDB. Les tests fonctionnent sans identifiants Atlas. De la même façon, `test/unit/userValidation.test.js` vérifie les règles des utilisateurs et `test/users.test.js` couvre les routes Users avec Supertest et un MongoDB temporaire.
 
+## Rooms et Bookings
+
+Les routes `/api/rooms` et `/api/bookings` proposent GET et POST. Les routes avec `/:id` proposent GET, PUT et DELETE. Les deux API enregistrent leurs données dans MongoDB.
+
+- Rooms conserve les champs `id`, `name`, `building`, `capacity`, `equipment` et `available`. Lancer `npm run seed:rooms` pour retrouver A101 et B201 dans une base de démonstration.
+- Bookings conserve les champs `id`, `userId`, `roomId`, `startTime` et `endTime`. Un créneau qui chevauche une réservation de la même salle renvoie 409. Deux réservations consécutives sont acceptées. La vérification et l'écriture se font dans une transaction MongoDB.
+- Les tests Rooms et Bookings utilisent des bases temporaires. Bookings utilise un replica set temporaire pour tester les transactions.
+
 ## Postman
 
 Importer `postman/Buildings.postman_collection.json` dans Postman. La variable de collection `baseUrl` vaut `http://localhost:43187`.
