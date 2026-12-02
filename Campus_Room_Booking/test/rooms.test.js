@@ -1,6 +1,30 @@
 import request from 'supertest'
+import mongoose from 'mongoose'
+import { MongoMemoryServer } from 'mongodb-memory-server'
 import app from '../src/app.js'
-import { describe, it, expect } from 'vitest'
+import { afterAll, beforeAll, beforeEach, describe, it, expect } from 'vitest'
+import { connectToDb } from '../src/db/mongo.js'
+import Room from '../src/models/room.model.js'
+
+let mongo
+
+beforeAll(async () => {
+  mongo = await MongoMemoryServer.create()
+  await connectToDb(mongo.getUri('campus_rooms_test'))
+}, 120000)
+
+beforeEach(async () => {
+  await Room.deleteMany({})
+  await Room.create([
+    { id: 1, name: 'A101', building: 'Building A', capacity: 30 },
+    { id: 2, name: 'B201', building: 'Building B', capacity: 50 }
+  ])
+})
+
+afterAll(async () => {
+  await mongoose.disconnect()
+  await mongo?.stop()
+})
 
 describe('Rooms API', () => {
   it('GET /api/rooms returns an array of rooms', async () => {
@@ -28,6 +52,7 @@ describe('Rooms API', () => {
     expect(res.status).toBe(201)
     expect(res.body).toHaveProperty('id')
     expect(res.body.name).toBe('C301')
+    expect(await Room.exists({ id: res.body.id, name: 'C301' })).toBeTruthy()
   })
 
   it('POST /api/rooms returns 400 when a field is missing', async () => {
@@ -44,6 +69,12 @@ describe('Rooms API', () => {
     expect(res.status).toBe(200)
     expect(res.body.capacity).toBe(40)
     expect(res.body.name).toBe('A101')
+  })
+
+  it('rejects invalid capacity and keeps the existing room', async () => {
+    const res = await request(app).put('/api/rooms/1').send({ capacity: -1 })
+    expect(res.status).toBe(400)
+    expect((await Room.findOne({ id: 1 })).capacity).toBe(30)
   })
 
   it('PUT /api/rooms/:id returns 404 for an unknown room', async () => {
