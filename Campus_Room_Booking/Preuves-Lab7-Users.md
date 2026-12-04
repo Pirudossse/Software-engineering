@@ -73,4 +73,4 @@ Lines        : 97.34% ( 220/226 )
 
 ## Refaire la démo
 
-Depuis `Campus_Room_Booking`, avec le fichier local `.env` configuré, lancer `npm run dev`, puis ouvrir `http://localhost:43187/api/users` ou `http://localhost:43187/api/users?role=teacher`. Alice Martin et Bruno Leroy sont déjà enregistrés dans Atlas.
+Depuis `Campus_Room_Booking/backend`, avec le fichier local `.env` configuré, lancer `npm run dev`, puis ouvrir `http://localhost:43187/api/users` ou `http://localhost:43187/api/users?role=teacher`. Alice Martin et Bruno Leroy sont déjà enregistrés dans Atlas.

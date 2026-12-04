@@ -1,25 +1,45 @@
-# Campus du Parc — API de réservation de salles
+# Campus du Parc - Réservation de salles
 
 Ce dossier contient l'application campus. Le TD Healthcare reste dans `Full_DevOps_Lab`.
 
 ## Démarrer
 
-Avec Node.js 24, depuis `Campus_Room_Booking` :
+Avec Node.js 24, ouvrir deux terminaux depuis `Campus_Room_Booking`. Dans le premier :
 
 ```sh
+cd backend
 npm ci
-cp .env.example .env
 ```
 
-Renseigner `MONGO_URI` dans le fichier local `.env` avec l'URI Atlas de la base `campus_room_booking`. Lors de la première installation, charger les trois bâtiments de départ, puis lancer le serveur :
+Renseigner `MONGO_URI` dans `backend/.env` à partir de `backend/.env.example`. Si le fichier `Campus_Room_Booking/.env` du Lab 7 est déjà configuré, le backend peut le lire directement. Sur une base vide, charger les données du campus, puis lancer le serveur :
 
 ```sh
 npm run seed:buildings
 npm run seed:users
+npm run seed:rooms
 npm run dev
 ```
 
-Le serveur se connecte à MongoDB avant d'écouter sur `http://localhost:43187`. La variable `PORT` permet de changer de port. L'initialisation ajoute uniquement les noms A, B et C manquants et s'exécute à la demande.
+Dans le deuxième terminal :
+
+```sh
+cd frontend
+npm ci
+npm run dev
+```
+
+Ouvrir `http://localhost:5173`. Le proxy Vite envoie les requêtes `/api` vers Express sur `http://127.0.0.1:43187`. Ce port reste celui utilisé par les collections Postman. Si le backend utilise un autre port, définir `API_TARGET` dans `frontend/.env.local` (par exemple `API_TARGET=http://127.0.0.1:3000`).
+
+## Parcours du TP8
+
+- La vue d'ensemble affiche les quatre listes récupérées via Express et résume les prochaines réservations.
+- React Router relie les pages Salles, Réservations, Bâtiments et Utilisateurs. Chaque page propose recherche, création, modification et suppression.
+- Les formulaires sont contrôlés, `EntityRow` valide ses props en développement avec React 18 et le hook `useCollection` centralise les appels et la mise à jour des listes.
+- Pour la démo, réserver un créneau, puis essayer de réserver la même salle aux mêmes heures. L'API répond `409` et le formulaire affiche le conflit. Supprimer la première réservation pour vérifier que la liste se met à jour immédiatement.
+
+[Capture de l'accueil](image/tp8-accueil.png) · [Capture du conflit de réservation](image/tp8-conflit.png). Captures réalisées avec Express et un MongoDB temporaire contenant des données fictives.
+
+Vérifications du 4 décembre 2026 : 135 tests backend réussis. Parcours Chrome validé avec MongoDB temporaire (navigation, formulaire, mise à jour et suppression sans rechargement, conflit `409`, affichage à 390 px). La démo API du Lab 7 a aussi été rejouée sur Atlas avec le backend déplacé : les quatre listes ont répondu, la première réservation a été créée (`201`) et la seconde a été refusée (`409`). Les données de cette démo ont ensuite été supprimées.
 
 ## Buildings
 
@@ -67,7 +87,9 @@ Exemple de corps JSON pour un POST :
 
 PUT modifie seulement les champs envoyés et conserve l'identifiant. PUT et DELETE renvoient 404 si l'utilisateur n'existe pas ; les validations 400 et 409 s'appliquent aussi à PUT. Comme pour Buildings, les identifiants viennent d'un compteur atomique et ne sont pas réutilisés.
 
-## Organisation et intégration avec Rooms
+## Organisation du backend
+
+Les chemins ci-dessous sont relatifs à `backend/`.
 
 - `src/app.js` configure Express et charge automatiquement les fichiers `src/routes/*.route.js`, dont Rooms et Buildings.
 - `src/index.js` lance le serveur.
@@ -80,14 +102,18 @@ PUT modifie seulement les champs envoyés et conserve l'identifiant. PUT et DELE
 - `src/routes/users.route.js` associe les routes `/api/users` aux contrôleurs.
 - `src/utils/userValidation.js` contient les règles de validation des utilisateurs.
 
-Rooms utilise actuellement le champ texte `building`. Lors de la migration de Rooms, le modèle `Building` pourra servir à vérifier un futur `buildingId`.
+Rooms stocke le bâtiment dans le champ texte `building`.
 
 ## Tests
+
+Depuis `backend/` :
 
 ```sh
 npm run lint
 npm test -- --coverage
 ```
+
+Depuis `frontend/`, lancer `npm run build` pour vérifier la compilation Vite.
 
 Le test unitaire `test/unit/buildingValidation.test.js` vérifie les noms sans connexion. `test/buildings.test.js` utilise Supertest et un serveur MongoDB temporaire isolé. Le premier lancement peut télécharger le binaire MongoDB. Les tests fonctionnent sans identifiants Atlas. De la même façon, `test/unit/userValidation.test.js` vérifie les règles des utilisateurs et `test/users.test.js` couvre les routes Users avec Supertest et un MongoDB temporaire.
 
