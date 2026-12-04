@@ -4,11 +4,11 @@ Vérifications effectuées le 2 décembre 2026 à partir de `main` au commit `21
 
 ## Rejouer la démo
 
-Depuis le dossier `Campus_Room_Booking`, avec Node.js 24 et un fichier `.env` local qui pointe vers la base Atlas du groupe, exécuter :
+Depuis le dossier `Campus_Room_Booking/backend`, avec Node.js 24 et un fichier `.env` local qui pointe vers la base Atlas du groupe, exécuter :
 
 ```bash
 npm ci
-node --env-file=.env scripts/demo-lab7.js
+node --env-file-if-exists=../.env --env-file-if-exists=.env scripts/demo-lab7.js
 ```
 
 La commande démarre l'API sur un port local libre. Elle affiche les bâtiments et les salles de démonstration et vérifie que les quatre routes de liste répondent. Elle crée ensuite une salle temporaire, la modifie, réserve un créneau, vérifie le refus d'une deuxième réservation sur le même créneau, puis retire la réservation et la salle de test.

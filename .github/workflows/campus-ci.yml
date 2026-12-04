@@ -6,20 +6,19 @@ on:
   pull_request:
     branches: [main, campus-room-booking]
 
-defaults:
-  run:
-    working-directory: Campus_Room_Booking
-
 jobs:
   campus-build-and-test:
     runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: Campus_Room_Booking/backend
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
         with:
           node-version: 24
           cache: npm
-          cache-dependency-path: Campus_Room_Booking/package-lock.json
+          cache-dependency-path: Campus_Room_Booking/backend/package-lock.json
       - name: Install dependencies
         run: npm ci
       - name: Lint
@@ -31,4 +30,20 @@ jobs:
         if: always()
         with:
           name: campus-coverage-report
-          path: Campus_Room_Booking/coverage
+          path: Campus_Room_Booking/backend/coverage
+  campus-frontend-build:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: Campus_Room_Booking/frontend
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: Campus_Room_Booking/frontend/package-lock.json
+      - name: Install dependencies
+        run: npm ci
+      - name: Build frontend
+        run: npm run build
