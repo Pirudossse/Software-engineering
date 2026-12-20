@@ -11,7 +11,8 @@
     "lint": "eslint .",
     "seed:buildings": "node --env-file-if-exists=../.env --env-file-if-exists=.env scripts/seed-buildings.js",
     "seed:users": "node --env-file-if-exists=../.env --env-file-if-exists=.env scripts/seed-users.js",
-    "seed:rooms": "node --env-file-if-exists=../.env --env-file-if-exists=.env scripts/seed-rooms.js"
+    "seed:rooms": "node --env-file-if-exists=../.env --env-file-if-exists=.env scripts/seed-rooms.js",
+    "seed:demo": "node scripts/seed-demo.js"
   },
   "dependencies": {
     "express": "^5.3.0",
